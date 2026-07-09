@@ -1,0 +1,26 @@
+{
+  "labeled_training": {
+    "cases": 50,
+    "cases_with_first_label": 50,
+    "cases_with_full_labels": 50,
+    "cases_with_multiple_image_mha": 0
+  },
+  "labeled_pre_testing": {
+    "cases": 8,
+    "cases_with_first_label": 8,
+    "cases_with_full_labels": 8,
+    "cases_with_multiple_image_mha": 0
+  },
+  "labeled_testing": {
+    "cases": 30,
+    "cases_with_first_label": 30,
+    "cases_with_full_labels": 30,
+    "cases_with_multiple_image_mha": 0
+  },
+  "unlabeled_training": {
+    "cases": 477,
+    "cases_with_first_label": 0,
+    "cases_with_full_labels": 0,
+    "cases_with_multiple_image_mha": 338
+  }
+}

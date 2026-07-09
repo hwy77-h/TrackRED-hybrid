@@ -1,0 +1,67 @@
+{
+  "aggregate": {
+    "cases": 5,
+    "mean_high_confidence_ratio": 0.9179999999999999,
+    "mean_forward_backward_iou": 0.9572947515527751,
+    "mean_high_confidence_dice": 0.9534952382015623,
+    "total_high_confidence_frames": 774,
+    "total_frames": 815
+  },
+  "by_case": [
+    {
+      "case": "A_001",
+      "n_frames": 100,
+      "threshold": 0.9,
+      "high_confidence_frames": 61,
+      "high_confidence_ratio": 0.61,
+      "mean_forward_backward_iou": 0.9026611233145825,
+      "min_forward_backward_iou": 0.8190735694822888,
+      "high_confidence_dice": 0.9222442666324209,
+      "all_pseudo_dice": 0.5625690026457768
+    },
+    {
+      "case": "A_003",
+      "n_frames": 167,
+      "threshold": 0.9,
+      "high_confidence_frames": 167,
+      "high_confidence_ratio": 1.0,
+      "mean_forward_backward_iou": 0.9816517384565483,
+      "min_forward_backward_iou": 0.9506172839506173,
+      "high_confidence_dice": 0.9702267653780416,
+      "all_pseudo_dice": 0.9702267653780416
+    },
+    {
+      "case": "A_004",
+      "n_frames": 100,
+      "threshold": 0.9,
+      "high_confidence_frames": 98,
+      "high_confidence_ratio": 0.98,
+      "mean_forward_backward_iou": 0.950002702653508,
+      "min_forward_backward_iou": 0.8663101604278075,
+      "high_confidence_dice": 0.9336365982800715,
+      "all_pseudo_dice": 0.9149638663144702
+    },
+    {
+      "case": "A_005",
+      "n_frames": 248,
+      "threshold": 0.9,
+      "high_confidence_frames": 248,
+      "high_confidence_ratio": 1.0,
+      "mean_forward_backward_iou": 0.9711931138491332,
+      "min_forward_backward_iou": 0.9338472757578914,
+      "high_confidence_dice": 0.9720959312849723,
+      "all_pseudo_dice": 0.9720959312849723
+    },
+    {
+      "case": "A_006",
+      "n_frames": 200,
+      "threshold": 0.9,
+      "high_confidence_frames": 200,
+      "high_confidence_ratio": 1.0,
+      "mean_forward_backward_iou": 0.9809650794901033,
+      "min_forward_backward_iou": 0.9551927326295114,
+      "high_confidence_dice": 0.9692726294323052,
+      "all_pseudo_dice": 0.9692726294323052
+    }
+  ]
+}

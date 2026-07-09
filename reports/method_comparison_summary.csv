@@ -1,0 +1,4 @@
+description,mean_center_distance_px,mean_dice,mean_green_ratio,mean_hd95_px,mean_masd_px,mean_red_ratio,mean_yellow_ratio,method,total_area_collapse_reds,total_red_frames,total_stable_updates,total_trusted_overrides
+通用 SAM2 causal mask，未经过 ZeroTune gate/fallback 改写。,1.5704603982810288,0.9507046336718423,,3.3343862583057424,1.2309133034839992,,,Raw SAM2,,,,
+SAM2 + trusted-stable memory admission，修正 Yellow 过多问题。,1.5696883788156635,0.9507312892058849,0.9761894919837746,3.335228221957233,1.2313205002517296,0.0,0.023810508016225616,Trusted Gate,0,0,800,190
+Trusted Gate + area-collapse Red detection + TV-L1 fallback。,1.5113195223856097,0.9523533550951694,0.9761894919837746,3.243232993189838,1.2033024045199943,0.01,0.013810508016225614,Collapse Fallback,5,5,800,194
