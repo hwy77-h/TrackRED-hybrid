@@ -1,0 +1,4 @@
+case,strategy,frames,dice_before,dice_after,cd_before,cd_after,verdict
+training/A_026,abdomen_yellow_zt_larger_moderate,"12,13,14,28,29,30,33,43,44,45",0.486,0.4936,15.191,14.9,Small gain; cannot escape low-score band; not worth as global default.
+testing/C_002,abdomen_yellow_zt_larger_moderate,"18,25,34,42,43,46",0.7521,0.7577,4.4047,4.2,Small gain only; still below 0.80.
+testing/B_018,mask-source selection oracle,n/a,0.428,0.4356,300.7037,n/a,Mask-only TrackRAD1st/ZeroTune switching cannot solve; both sources hallucinate on many GT-empty frames.
