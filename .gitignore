@@ -1,0 +1,50 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments and local env files
+.venv/
+venv/
+env/
+*.env
+.env.*
+
+# TrackRAD experiment outputs and scratch workspaces
+outputs*/
+work*/
+
+# Rendered report QA caches
+reports/*_render/
+reports/docx_render/
+reports/full_docx_render/
+*.docx
+
+# Medical images, predictions, and intermediate frame dumps
+*.mha
+*.mhd
+*.raw
+*.nrrd
+*.nii
+*.nii.gz
+*.tif
+*.tiff
+*.jpg
+*.jpeg
+*.png
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
