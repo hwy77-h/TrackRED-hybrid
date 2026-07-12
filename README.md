@@ -1,4 +1,4 @@
-# TrackRAD-ZeroTune
+﻿# TrackRAD-ZeroTune
 
 Causal zero-tune tracking pipeline for TrackRAD2025.
 
@@ -212,10 +212,28 @@ by the online pipeline.
 
 ## Grand Challenge Entry
 
+`process.py` is the container entrypoint. It scans `/input` for the frame stack
+and first-label MHA files, reads optional metadata JSON files, calls
+`model.run_algorithm(frames, target, frame_rate, magnetic_field_strength,
+scanned_region)`, and writes the prediction to
+`/output/images/trackrad-tracking/<input-name>.mha`.
+
 `model.py` exposes `run_algorithm(frames, target, frame_rate,
 magnetic_field_strength, scanned_region)`. The entrypoint uses the online causal
 pipeline only and clears CUDA cache after each case when PyTorch/CUDA are
 available.
+
+Build and export the Grand Challenge container locally before uploading it on
+the challenge website:
+
+```powershell
+docker build -t trackred-hybrid:latest .
+docker save -o trackred-hybrid.tar trackred-hybrid:latest
+```
+
+The Dockerfile installs SAM2 dependencies, clones SAM2 into `/opt/sam2`, downloads
+`sam2.1_hiera_small.pt`, and sets the corresponding `ZEROTUNE_*` environment
+variables for the container.
 
 Useful status documents:
 
@@ -223,3 +241,4 @@ Useful status documents:
 - `reports/labeled_eval_full_cuda_summary.md`
 - `reports/failure_analysis_and_recovery_experiments.md`
 "# TrackRED-hybrid2" 
+
