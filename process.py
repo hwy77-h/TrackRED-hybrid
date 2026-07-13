@@ -142,9 +142,10 @@ def main() -> None:
         f"scanned_region={scanned_region}"
     )
 
+    target_stack = target[:, :, None]
     prediction = run_algorithm(
         frames=frames,
-        target=target,
+        target=target_stack,
         frame_rate=frame_rate,
         magnetic_field_strength=magnetic_field_strength,
         scanned_region=scanned_region,
@@ -157,3 +158,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
