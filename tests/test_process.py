@@ -11,7 +11,32 @@ import process
 
 
 class GrandChallengeProcessTests(unittest.TestCase):
-    def test_find_inputs_prefers_images_and_first_label(self):
+    def test_find_inputs_prefers_trackrad_interface_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            series = root / "input" / "images" / "mri-linacs"
+            target_dir = root / "input" / "images" / "mri-linac-target"
+            series.mkdir(parents=True)
+            target_dir.mkdir(parents=True)
+            frame = series / "case.mha"
+            target = target_dir / "target.mha"
+            frame.write_bytes(b"placeholder")
+            target.write_bytes(b"placeholder")
+
+            old_series = process.INPUT_SERIES_DIR
+            old_target = process.INPUT_TARGET_DIR
+            try:
+                process.INPUT_SERIES_DIR = series
+                process.INPUT_TARGET_DIR = target_dir
+                found_frame, found_target = process._find_mha_inputs(root / "input")
+            finally:
+                process.INPUT_SERIES_DIR = old_series
+                process.INPUT_TARGET_DIR = old_target
+
+            self.assertEqual(found_frame, frame)
+            self.assertEqual(found_target, target)
+
+    def test_find_inputs_fallback_prefers_images_and_first_label(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             frame = root / "images" / "trackrad-video" / "case_frames.mha"
@@ -23,7 +48,15 @@ class GrandChallengeProcessTests(unittest.TestCase):
             for path in (frame, target, distractor):
                 path.write_bytes(b"placeholder")
 
-            found_frame, found_target = process._find_mha_inputs(root)
+            old_series = process.INPUT_SERIES_DIR
+            old_target = process.INPUT_TARGET_DIR
+            try:
+                process.INPUT_SERIES_DIR = root / "missing-series"
+                process.INPUT_TARGET_DIR = root / "missing-target"
+                found_frame, found_target = process._find_mha_inputs(root)
+            finally:
+                process.INPUT_SERIES_DIR = old_series
+                process.INPUT_TARGET_DIR = old_target
 
             self.assertEqual(found_frame, frame)
             self.assertEqual(found_target, target)
@@ -51,11 +84,15 @@ class GrandChallengeProcessTests(unittest.TestCase):
         self.assertEqual(normalized.dtype, np.uint8)
         self.assertEqual(int(normalized.sum()), 4)
 
-    def test_output_path_uses_grand_challenge_interface(self):
-        frame_path = Path("/input/images/trackrad-video/abc.mha")
-        out_path = process._output_path(frame_path)
+    def test_output_path_uses_trackrad_interface(self):
+        old_output = process.OUTPUT_DIR
+        try:
+            process.OUTPUT_DIR = Path("/output/images/mri-linac-series-targets")
+            out_path = process._output_path()
+        finally:
+            process.OUTPUT_DIR = old_output
 
-        self.assertEqual(out_path.as_posix(), "/output/images/trackrad-tracking/abc.mha")
+        self.assertEqual(out_path.as_posix(), "/output/images/mri-linac-series-targets/output.mha")
 
 
 if __name__ == "__main__":

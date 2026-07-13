@@ -12,8 +12,12 @@ from zerotune.io_utils import read_mha, write_prediction
 
 
 INPUT_DIR = Path(os.environ.get("GRAND_CHALLENGE_INPUT_DIR", "/input"))
-OUTPUT_DIR = Path(os.environ.get("GRAND_CHALLENGE_OUTPUT_DIR", "/output"))
-OUTPUT_INTERFACE = os.environ.get("GRAND_CHALLENGE_OUTPUT_INTERFACE", "trackrad-tracking")
+INPUT_SERIES_DIR = Path(os.environ.get("TRACKRAD_INPUT_SERIES_DIR", "/input/images/mri-linacs"))
+INPUT_TARGET_DIR = Path(os.environ.get("TRACKRAD_INPUT_TARGET_DIR", "/input/images/mri-linac-target"))
+INPUT_FRAME_RATE = Path(os.environ.get("TRACKRAD_INPUT_FRAME_RATE", "/input/frame-rate.json"))
+INPUT_B_FIELD = Path(os.environ.get("TRACKRAD_INPUT_B_FIELD", "/input/b-field-strength.json"))
+INPUT_REGION = Path(os.environ.get("TRACKRAD_INPUT_REGION", "/input/scanned-region.json"))
+OUTPUT_DIR = Path(os.environ.get("TRACKRAD_OUTPUT_DIR", "/output/images/mri-linac-series-targets"))
 
 
 def _load_json_value(path: Path, default: Any) -> Any:
@@ -38,12 +42,19 @@ def _find_metadata_value(input_dir: Path, stems: tuple[str, ...], default: Any) 
     return default
 
 
+def _first_image_file(directory: Path) -> Path:
+    matches = sorted(directory.glob("*.mha")) + sorted(directory.glob("*.tiff")) + sorted(directory.glob("*.tif"))
+    if not matches:
+        raise FileNotFoundError(f"No .mha/.tiff files found in {directory}")
+    return matches[0]
+
+
 def _score_frame_path(path: Path) -> tuple[int, str]:
     name = path.as_posix().lower()
     score = 0
     if "images" in name:
         score += 20
-    if any(token in name for token in ("frame", "video", "image", "cine", "sequence")):
+    if any(token in name for token in ("frame", "video", "image", "cine", "series", "linacs", "sequence")):
         score += 10
     if any(token in name for token in ("first_label", "first-label", "target", "label", "mask", "tracking")):
         score -= 30
@@ -53,24 +64,27 @@ def _score_frame_path(path: Path) -> tuple[int, str]:
 def _score_target_path(path: Path) -> tuple[int, str]:
     name = path.as_posix().lower()
     score = 0
-    if any(token in name for token in ("first_label", "first-label", "target", "mask")):
+    if any(token in name for token in ("first_label", "first-label", "target", "mask", "linac-target")):
         score += 20
     if "labels" in name and "first" not in name:
         score -= 15
-    if any(token in name for token in ("frame", "video", "image", "cine", "sequence")):
+    if any(token in name for token in ("frame", "video", "image", "cine", "series", "linacs", "sequence")):
         score -= 10
     return (-score, name)
 
 
 def _find_mha_inputs(input_dir: Path) -> tuple[Path, Path]:
-    mha_files = sorted(input_dir.rglob("*.mha"))
+    if INPUT_SERIES_DIR.exists() and INPUT_TARGET_DIR.exists():
+        return _first_image_file(INPUT_SERIES_DIR), _first_image_file(INPUT_TARGET_DIR)
+
+    mha_files = sorted(input_dir.rglob("*.mha")) + sorted(input_dir.rglob("*.tiff")) + sorted(input_dir.rglob("*.tif"))
     if not mha_files:
-        raise FileNotFoundError(f"No .mha files found under {input_dir}")
+        raise FileNotFoundError(f"No .mha/.tiff files found under {input_dir}")
 
     frame_path = sorted(mha_files, key=_score_frame_path)[0]
     target_candidates = [path for path in mha_files if path != frame_path]
     if not target_candidates:
-        raise FileNotFoundError("Could not find first-label/target .mha beside the frame input.")
+        raise FileNotFoundError("Could not find first-label/target image beside the frame input.")
     target_path = sorted(target_candidates, key=_score_target_path)[0]
     return frame_path, target_path
 
@@ -82,23 +96,23 @@ def _normalize_frames(frames: np.ndarray) -> np.ndarray:
 
 
 def _normalize_target(target: np.ndarray, frames: np.ndarray) -> np.ndarray:
-    if target.ndim == 3:
-        if target.shape == frames.shape:
-            target = target[:, :, 0]
-        elif target.shape[2] == 1:
-            target = target[:, :, 0]
-        else:
-            raise ValueError(f"Expected first label to be 2D or single-frame 3D, got shape {target.shape}")
-    if target.ndim != 2:
-        raise ValueError(f"Expected first label to be 2D, got shape {target.shape}")
-    if target.shape != frames.shape[:2]:
-        raise ValueError(f"Frame/target shape mismatch: frames {frames.shape}, target {target.shape}")
-    return (target > 0).astype(np.uint8)
+    frame_shape = frames.shape[:2]
+    if target.ndim == 2:
+        mask = target
+    elif target.ndim == 3 and target.shape[:2] == frame_shape:
+        mask = target[:, :, 0]
+    elif target.ndim == 3 and target.shape[0] == 1 and target.shape[1:] == frame_shape:
+        mask = target[0, :, :]
+    else:
+        squeezed = np.squeeze(target)
+        if squeezed.shape != frame_shape:
+            raise ValueError(f"Cannot map target shape {target.shape} to frame shape {frame_shape}")
+        mask = squeezed
+    return (mask > 0).astype(np.uint8)
 
 
-def _output_path(frame_path: Path) -> Path:
-    output_dir = OUTPUT_DIR / "images" / OUTPUT_INTERFACE
-    return output_dir / frame_path.name
+def _output_path() -> Path:
+    return OUTPUT_DIR / "output.mha"
 
 
 def main() -> None:
@@ -108,14 +122,19 @@ def main() -> None:
     frames = _normalize_frames(frames)
     target = _normalize_target(target, frames)
 
-    frame_rate = float(_find_metadata_value(INPUT_DIR, ("frame-rate", "frame_rate"), 1.0))
+    frame_rate = float(_load_json_value(INPUT_FRAME_RATE, _find_metadata_value(INPUT_DIR, ("frame-rate", "frame_rate"), 1.0)))
     magnetic_field_strength = float(
-        _find_metadata_value(INPUT_DIR, ("b-field-strength", "b_field_strength", "magnetic-field-strength"), 1.5)
+        _load_json_value(
+            INPUT_B_FIELD,
+            _find_metadata_value(INPUT_DIR, ("b-field-strength", "b_field_strength", "magnetic-field-strength"), 1.5),
+        )
     )
-    scanned_region = str(_find_metadata_value(INPUT_DIR, ("scanned-region", "scanned_region"), "unknown"))
+    scanned_region = str(
+        _load_json_value(INPUT_REGION, _find_metadata_value(INPUT_DIR, ("scanned-region", "scanned_region"), "unknown"))
+    )
 
-    print(f"Frames: {frame_path} shape={frames.shape} dtype={frames.dtype}")
-    print(f"First label: {target_path} shape={target.shape} dtype={target.dtype}")
+    print(f"Input series: {frame_path}, shape={frames.shape}, dtype={frames.dtype}")
+    print(f"Input target: {target_path}, shape={target.shape}, dtype={target.dtype}")
     print(
         "Metadata: "
         f"frame_rate={frame_rate}, "
@@ -131,9 +150,9 @@ def main() -> None:
         scanned_region=scanned_region,
     )
 
-    out_path = _output_path(frame_path)
+    out_path = _output_path()
     write_prediction(out_path, prediction, frame_image=frame_image)
-    print(f"Saved prediction: {out_path}")
+    print(f"Output saved to: {out_path}")
 
 
 if __name__ == "__main__":

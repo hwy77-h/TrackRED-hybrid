@@ -242,3 +242,25 @@ Useful status documents:
 - `reports/failure_analysis_and_recovery_experiments.md`
 "# TrackRED-hybrid2" 
 
+
+## TrackRAD Grand Challenge Upload
+
+This repository follows the TrackRAD Grand Challenge algorithm-container layout used by the reference `grand_challenge_submission` package.
+
+Important interface paths:
+
+- Input image series: `/input/images/mri-linacs/*.mha`
+- Input first target: `/input/images/mri-linac-target/*.mha`
+- Metadata: `/input/frame-rate.json`, `/input/b-field-strength.json`, `/input/scanned-region.json`
+- Output prediction: `/output/images/mri-linac-series-targets/output.mha`
+
+Grand Challenge upload workflow:
+
+1. Push this repository with the root `Dockerfile` to GitHub.
+2. Install/enable the Grand Challenge GitHub app for the repository.
+3. Create an Algorithm from the GitHub repository, or create a release/tag if the page asks for one.
+4. Upload model weights separately on the Algorithm `Models` page. The tarball should contain a single file named `model.pt`; Grand Challenge extracts it to `/opt/ml/model/model.pt`.
+5. Wait until the container becomes `Active`.
+6. Submit the Algorithm to the `Post-challenge` phase.
+
+The Dockerfile installs SAM2 during image build and reads the checkpoint from `/opt/ml/model/model.pt`; do not commit model weights or local `.mha` outputs to GitHub.
