@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/opt/app:/opt/app/sam2_repo \
     ZEROTUNE_SAM2_ROOT=/opt/app/sam2_repo \
     ZEROTUNE_SAM2_CHECKPOINT=/opt/ml/model/model.pt \
-    ZEROTUNE_SAM2_CONFIG=configs/sam2.1/sam2.1_hiera_s.yaml \
+    ZEROTUNE_SAM2_CONFIG=configs/sam2.1/sam2.1_hiera_t.yaml \
     ZEROTUNE_DEVICE=cuda \
     ZEROTUNE_WORK_DIR=/tmp/zerotune_work
 
@@ -30,3 +30,4 @@ RUN mkdir -p /output/images/mri-linac-series-targets /tmp/zerotune_work && \
 USER user
 
 ENTRYPOINT ["python", "/opt/app/process.py"]
+

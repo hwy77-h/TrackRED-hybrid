@@ -232,7 +232,7 @@ docker save -o trackred-hybrid.tar trackred-hybrid:latest
 ```
 
 The Dockerfile installs SAM2 dependencies, clones SAM2 into `/opt/sam2`, downloads
-`sam2.1_hiera_small.pt`, and sets the corresponding `ZEROTUNE_*` environment
+`sam2.1_hiera_t.yaml` with the uploaded fine-tuned `model.pt`, and sets the corresponding `ZEROTUNE_*` environment
 variables for the container.
 
 Useful status documents:
@@ -263,4 +263,5 @@ Grand Challenge upload workflow:
 5. Wait until the container becomes `Active`.
 6. Submit the Algorithm to the `Post-challenge` phase.
 
-The Dockerfile installs SAM2 during image build and reads the checkpoint from `/opt/ml/model/model.pt`; do not commit model weights or local `.mha` outputs to GitHub.
+The Dockerfile installs SAM2 during image build, uses `configs/sam2.1/sam2.1_hiera_t.yaml`, and reads the checkpoint from `/opt/ml/model/model.pt`; do not commit model weights or local `.mha` outputs to GitHub.
+
