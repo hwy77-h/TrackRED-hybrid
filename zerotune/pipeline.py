@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import csv
 import os
@@ -430,6 +430,21 @@ def causal_quality_gate(
     return output.astype(np.uint8), motion_debug.astype(np.uint8), debug_rows
 
 
+def _first_mask_from_target(target: np.ndarray, frame_shape: tuple[int, int]) -> np.ndarray:
+    if target.ndim == 2:
+        first_mask = target
+    elif target.ndim == 3 and target.shape[:2] == frame_shape:
+        first_mask = target[:, :, 0]
+    elif target.ndim == 3 and target.shape[0] == 1 and target.shape[1:] == frame_shape:
+        first_mask = target[0, :, :]
+    else:
+        squeezed = np.squeeze(target)
+        if squeezed.shape != frame_shape:
+            raise ValueError(f"Cannot map target shape {target.shape} to frame shape {frame_shape}")
+        first_mask = squeezed
+    return (first_mask > 0).astype(np.uint8)
+
+
 def run_causal_zerotune(
     frames: np.ndarray,
     target: np.ndarray,
@@ -440,7 +455,7 @@ def run_causal_zerotune(
     frame_image=None,
 ) -> tuple[np.ndarray, dict]:
     _ = frame_rate, magnetic_field_strength
-    first_mask = target[:, :, 0].astype(np.uint8)
+    first_mask = _first_mask_from_target(target, frames.shape[:2])
     start = time.perf_counter()
     sam2_masks = run_sam2_causal(
         frames=frames,
@@ -476,3 +491,4 @@ def run_causal_zerotune(
         "motion_method": config.motion_method,
         "checkpoint": os.fspath(config.checkpoint),
     }
+

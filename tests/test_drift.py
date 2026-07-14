@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import unittest
 from pathlib import Path
@@ -164,6 +164,53 @@ class DriftGateTests(unittest.TestCase):
         self.assertEqual(rows[2]["accepted_source"], "thorax_reentry_sam2")
         self.assertEqual(int(pred[:, :, 2].sum()), int(returned.sum()))
 
+    def test_run_causal_zerotune_accepts_2d_target(self):
+        import zerotune.pipeline as pipeline
+        from zerotune.pipeline import PipelineConfig, run_causal_zerotune
+
+        frames = np.zeros((64, 64, 3), dtype=np.float32)
+        target = square(20, 20, size=10)
+        sam2_masks = np.stack([target, square(21, 20, size=10), square(22, 20, size=10)], axis=2)
+        original_run_sam2 = pipeline.run_sam2_causal
+        try:
+            pipeline.run_sam2_causal = lambda **kwargs: sam2_masks
+            pred, info = run_causal_zerotune(
+                frames=frames,
+                target=target,
+                frame_rate=8.0,
+                magnetic_field_strength=0.35,
+                scanned_region="abdomen",
+                config=PipelineConfig(sam2_root=Path("."), checkpoint=Path("checkpoint.pt"), motion_method="none"),
+            )
+        finally:
+            pipeline.run_sam2_causal = original_run_sam2
+
+        self.assertEqual(pred.shape, frames.shape)
+        self.assertEqual(info["prediction_shape"], [64, 64, 3])
+        self.assertEqual(int(pred[:, :, 0].sum()), int(target.sum()))
+    def test_first_mask_from_target_accepts_2d_gc_target(self):
+        from zerotune.pipeline import _first_mask_from_target
+
+        target = np.zeros((64, 64), dtype=np.uint8)
+        target[20:30, 25:35] = 1
+
+        first_mask = _first_mask_from_target(target, (64, 64))
+
+        self.assertEqual(first_mask.shape, (64, 64))
+        self.assertEqual(first_mask.dtype, np.uint8)
+        self.assertEqual(int(first_mask.sum()), 100)
+
+    def test_first_mask_from_target_accepts_singleton_stack(self):
+        from zerotune.pipeline import _first_mask_from_target
+
+        target = np.zeros((64, 64, 1), dtype=np.uint8)
+        target[20:30, 25:35, 0] = 1
+
+        first_mask = _first_mask_from_target(target, (64, 64))
+
+        self.assertEqual(first_mask.shape, (64, 64))
+        self.assertEqual(first_mask.dtype, np.uint8)
+        self.assertEqual(int(first_mask.sum()), 100)
     def test_raw_relocation_rescue_accepts_abdomen_partial_overlap(self):
         first = square(20, 20, size=20)
         almost_new_anchor = square(37, 20, size=20)
@@ -260,3 +307,5 @@ class DriftGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
