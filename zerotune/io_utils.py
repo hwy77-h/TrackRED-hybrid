@@ -221,13 +221,37 @@ def _sitk_path(path: Path, must_exist: bool = True) -> str:
     return os.fspath(path)
 
 
-def normalize_frame(frame: np.ndarray, percentile_low=0.5, percentile_high=99.5) -> np.ndarray:
+PREPROCESSING_MODES = ("trackrad_percentile", "foreground_minmax", "raw_minmax", "none_uint8")
+
+
+def normalize_frame(
+    frame: np.ndarray,
+    percentile_low=0.5,
+    percentile_high=99.5,
+    mode: str = "trackrad_percentile",
+) -> np.ndarray:
+    if mode not in PREPROCESSING_MODES:
+        raise ValueError(f"Unsupported preprocessing mode: {mode}. Expected one of {PREPROCESSING_MODES}.")
+
+    if mode == "none_uint8":
+        return np.clip(frame, 0, 255).astype(np.uint8)
+
     foreground = frame > 0
     if not np.any(foreground):
         return np.zeros_like(frame, dtype=np.uint8)
-    values = frame[foreground]
-    low = np.percentile(values, percentile_low)
-    high = np.percentile(values, percentile_high)
+
+    if mode == "raw_minmax":
+        low = float(np.min(frame))
+        high = float(np.max(frame))
+    elif mode == "foreground_minmax":
+        values = frame[foreground]
+        low = float(np.min(values))
+        high = float(np.max(values))
+    else:
+        values = frame[foreground]
+        low = float(np.percentile(values, percentile_low))
+        high = float(np.percentile(values, percentile_high))
+
     clipped = np.clip(frame, low, high)
     if high > low:
         out = (clipped - low) / (high - low) * 255.0
@@ -237,12 +261,23 @@ def normalize_frame(frame: np.ndarray, percentile_low=0.5, percentile_high=99.5)
     return out.astype(np.uint8)
 
 
-def write_video_frames(frames: np.ndarray, frame_dir: Path) -> None:
+def write_video_frames(
+    frames: np.ndarray,
+    frame_dir: Path,
+    preprocessing_mode: str = "trackrad_percentile",
+    percentile_low: float = 0.5,
+    percentile_high: float = 99.5,
+) -> None:
     if frame_dir.exists():
         shutil.rmtree(frame_dir)
     frame_dir.mkdir(parents=True, exist_ok=True)
     for i in range(frames.shape[2]):
-        frame = normalize_frame(frames[:, :, i])
+        frame = normalize_frame(
+            frames[:, :, i],
+            percentile_low=percentile_low,
+            percentile_high=percentile_high,
+            mode=preprocessing_mode,
+        )
         Image.fromarray(frame).save(frame_dir / f"{i:05d}.jpg", quality=95)
 
 

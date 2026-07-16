@@ -14,6 +14,60 @@ from .mask_ops import clean_mask, iou, largest_component_ratio, mask_center
 from .motion import local_tvl1_warp
 from .sam2_branch import run_sam2_causal
 
+def _first_mask_from_target(target: np.ndarray, frame_shape: tuple[int, int] | None = None) -> np.ndarray:
+    if target.ndim == 2:
+        mask = target
+    elif target.ndim == 3 and frame_shape is not None and target.shape[:2] == frame_shape and target.shape[2] >= 1:
+        mask = target[:, :, 0]
+    elif target.ndim == 3 and frame_shape is not None and target.shape[0] >= 1 and target.shape[1:] == frame_shape:
+        mask = target[0, :, :]
+    else:
+        squeezed = np.squeeze(target)
+        if squeezed.ndim != 2:
+            raise ValueError(f"Cannot extract first mask from target shape {target.shape}")
+        mask = squeezed
+
+    if frame_shape is not None and mask.shape != frame_shape:
+        raise ValueError(f"First mask shape {mask.shape} does not match frame shape {frame_shape}")
+    return (mask > 0).astype(np.uint8)
+
+
+
+def _quality_score(stats: dict, seed_area: int, intentional_absence: bool = False) -> tuple[float, str]:
+    if intentional_absence:
+        return 1.0, "intentional_absence"
+
+    area = float(stats.get("area", 0) or 0)
+    area_ratio = float(stats.get("area_ratio", 0) or 0)
+    prev_iou = float(stats.get("prev_iou", 0) or 0)
+    center_jump = float(stats.get("center_jump", float("inf")) or float("inf"))
+    component_ratio = float(stats.get("largest_component_ratio", 0) or 0)
+    flags = []
+
+    if area <= 0:
+        return 0.0, "empty"
+
+    if area_ratio <= 0:
+        area_score = 0.0
+    else:
+        area_score = max(0.0, 1.0 - abs(float(np.log(area_ratio))) / float(np.log(2.5)))
+    iou_score = min(1.0, max(0.0, prev_iou / 0.90))
+    center_limit = max(20.0, 0.75 * float(np.sqrt(max(1, seed_area))))
+    center_score = 0.0 if not np.isfinite(center_jump) else max(0.0, 1.0 - center_jump / center_limit)
+    component_score = min(1.0, max(0.0, component_ratio))
+
+    if not 0.55 <= area_ratio <= 1.80:
+        flags.append("area")
+    if prev_iou < 0.35:
+        flags.append("iou")
+    if not np.isfinite(center_jump) or center_jump > center_limit:
+        flags.append("center")
+    if component_ratio < 0.95:
+        flags.append("component")
+
+    score = 0.30 * area_score + 0.30 * iou_score + 0.25 * center_score + 0.15 * component_score
+    return float(max(0.0, min(1.0, score))), "|".join(flags) if flags else "ok"
+
 
 @dataclass
 class PipelineConfig:
@@ -26,6 +80,9 @@ class PipelineConfig:
     image_size: int = 512
     bbox_padding: int = 0
     vos_optimized: bool = False
+    preprocessing_mode: str = "trackrad_percentile"
+    preprocessing_percentile_low: float = 0.5
+    preprocessing_percentile_high: float = 99.5
     motion_method: str = "tvl1"
     save_intermediates: bool = False
     min_component_area: int = 25
@@ -55,6 +112,11 @@ class PipelineConfig:
     thorax_empty_on_long_red_tiny: bool = True
     long_red_empty_frames: int = 10
     long_red_empty_seed_ratio: float = 0.60
+    thorax_empty_on_red_collapse: bool = True
+    red_collapse_empty_frames: int = 7
+    red_collapse_empty_seed_ratio: float = 0.85
+    red_collapse_empty_prev_iou_max: float = 0.35
+    red_collapse_empty_seed_center_max: float = 18.0
     thorax_reentry_after_absence: bool = True
     reentry_min_absence_frames: int = 1
     reentry_seed_area_min: float = 0.80
@@ -72,12 +134,28 @@ class PipelineConfig:
     raw_relocation_component_min: float = 0.95
     raw_relocation_thorax_min_red: int = 999
     raw_relocation_thorax_area_min: float = 0.80
+    lost_raw_reacquire: bool = True
+    lost_raw_reacquire_min_red: int = 2
+    lost_raw_reacquire_seed_area_min: float = 0.70
+    lost_raw_reacquire_seed_area_max: float = 2.20
+    lost_raw_reacquire_thorax_seed_area_min: float = 0.90
+    lost_raw_reacquire_prev_iou_max: float = 0.20
+    lost_raw_reacquire_seed_center_max: float = 38.0
+    lost_raw_reacquire_component_min: float = 0.95
     stable_update_admission: bool = True
     admission_nonthorax_only: bool = True
     admission_reacquire_seed_area_min: float = 1.00
     admission_reacquire_seed_area_max: float = 1.50
     admission_reacquire_temporal_iou_min: float = 0.65
     admission_component_min: float = 0.95
+    admission_raw_relocation_seed_area_min: float = 0.80
+    admission_raw_relocation_seed_area_max: float = 2.00
+    admission_raw_relocation_temporal_iou_min: float = 0.10
+    admission_raw_relocation_component_min: float = 0.95
+    admission_lost_raw_seed_area_min: float = 0.80
+    admission_lost_raw_seed_area_max: float = 1.50
+    admission_lost_raw_temporal_iou_min: float = 0.10
+    admission_lost_raw_component_min: float = 0.95
 
 
 def _write_debug_csv(path: Path, rows: list[dict]) -> None:
@@ -106,11 +184,16 @@ def _write_debug_csv(path: Path, rows: list[dict]) -> None:
         "raw_prev_area_ratio",
         "raw_seed_area_ratio",
         "raw_prev_center_jump",
+        "raw_seed_center_jump",
         "red_reacquire_eligible",
         "raw_relocation_eligible",
         "stable_update_admitted",
         "stable_update_reason",
+        "stable_update_score",
+        "mask_quality_score",
+        "quality_flags",
         "consecutive_sam2_empty_red",
+        "consecutive_red_collapse_absence",
         "consecutive_absence_output",
         "target_absence_eligible",
         "reentry_eligible",
@@ -153,6 +236,7 @@ def causal_quality_gate(
     motion_debug = np.zeros_like(sam2_masks, dtype=np.uint8)
     debug_rows: list[dict] = []
     consecutive_sam2_empty_red = 0
+    consecutive_red_collapse_absence = 0
     consecutive_absence_output = 0
 
     first_clean = clean_mask(first_mask, min_component_area=config.min_component_area)
@@ -180,7 +264,10 @@ def causal_quality_gate(
             "center_jump": 0.0,
             "largest_component_ratio": 1.0,
             "cotracker_visibility": "",
+            "mask_quality_score": 1.0,
+            "quality_flags": "seed",
             "consecutive_sam2_empty_red": 0,
+            "consecutive_red_collapse_absence": 0,
             "consecutive_absence_output": 0,
             "target_absence_eligible": False,
             "reentry_eligible": False,
@@ -200,11 +287,13 @@ def causal_quality_gate(
         raw_prev_area_ratio = ""
         raw_seed_area_ratio = ""
         raw_prev_center_jump = ""
+        raw_seed_center_jump = ""
         raw_temporal_iou = ""
         red_reacquire_eligible = False
         raw_relocation_eligible = False
         stable_update_admitted = False
         stable_update_reason = ""
+        stable_update_score = ""
         target_absence_eligible = False
         reentry_eligible = False
         accepted_source = "sam2"
@@ -213,6 +302,7 @@ def causal_quality_gate(
 
         if decision == "green":
             consecutive_sam2_empty_red = 0
+            consecutive_red_collapse_absence = 0
         elif decision == "yellow":
             # CoTracker prompt correction hook. The v1 implementation does not
             # require CoTracker weights, so it records the re-prompt opportunity
@@ -220,6 +310,7 @@ def causal_quality_gate(
             accepted_source = "sam2_cotracker_prompt_pending"
             update_stable_stats = False
             consecutive_sam2_empty_red = 0
+            consecutive_red_collapse_absence = 0
         elif decision == "red":
             previous_area = int((state.previous_mask > 0).sum())
             previous_center = mask_center(state.previous_mask)
@@ -244,6 +335,22 @@ def causal_quality_gate(
                 consecutive_sam2_empty_red += 1
             else:
                 consecutive_sam2_empty_red = 0
+            collapse_absence_evidence = (
+                region == "thorax"
+                and config.thorax_empty_on_red_collapse
+                and not sam2_empty_or_tiny
+                and raw_seed_area_ratio <= config.red_collapse_empty_seed_ratio
+                and raw_prev_iou <= config.red_collapse_empty_prev_iou_max
+                and raw_seed_center_jump <= config.red_collapse_empty_seed_center_max
+                and any(
+                    reason in initial_gate_reason
+                    for reason in ("area_collapse", "severe_area_drop", "severe_iou_drop")
+                )
+            )
+            if collapse_absence_evidence:
+                consecutive_red_collapse_absence += 1
+            else:
+                consecutive_red_collapse_absence = 0
             red_reacquire_eligible = (
                 config.red_sam2_reacquire
                 and not sam2_empty_or_tiny
@@ -301,6 +408,15 @@ def causal_quality_gate(
                 accepted_source = "thorax_sam2_empty"
                 target_absence_eligible = True
             elif (
+                config.thorax_empty_on_red_collapse
+                and region == "thorax"
+                and state.continuous_red_count + 1 >= config.red_collapse_empty_frames
+                and consecutive_red_collapse_absence >= 1
+            ):
+                accepted = np.zeros_like(state.last_stable_mask, dtype=np.uint8)
+                accepted_source = "thorax_red_collapse_absence"
+                target_absence_eligible = True
+            elif (
                 config.thorax_empty_on_long_red_tiny
                 and region == "thorax"
                 and state.continuous_red_count + 1 >= config.long_red_empty_frames
@@ -309,6 +425,23 @@ def causal_quality_gate(
                 accepted = np.zeros_like(state.last_stable_mask, dtype=np.uint8)
                 accepted_source = "thorax_long_red_tiny"
                 target_absence_eligible = True
+            elif (
+                config.lost_raw_reacquire
+                and state.continuous_red_count + 1 >= config.lost_raw_reacquire_min_red
+                and not sam2_empty_or_tiny
+                and max(
+                    config.lost_raw_reacquire_seed_area_min,
+                    config.lost_raw_reacquire_thorax_seed_area_min if region == "thorax" else 0.0,
+                )
+                <= raw_seed_area_ratio
+                <= config.lost_raw_reacquire_seed_area_max
+                and raw_prev_iou <= config.lost_raw_reacquire_prev_iou_max
+                and raw_seed_center_jump <= config.lost_raw_reacquire_seed_center_max
+                and largest_component_ratio(sam2_mask) >= config.lost_raw_reacquire_component_min
+            ):
+                accepted = sam2_mask
+                accepted_source = "lost_raw_reacquire"
+                update_stable_stats = True
             else:
                 accepted_source = "motion_fallback"
                 roi_padding = config.roi_padding
@@ -338,25 +471,56 @@ def causal_quality_gate(
                     accepted_source = "lost_mode_last_stable"
 
         accepted = clean_mask(accepted, min_component_area=config.min_component_area)
-        if accepted.sum() == 0 and accepted_source not in {"thorax_sam2_empty", "thorax_long_red_tiny"}:
+        absence_sources = {"thorax_sam2_empty", "thorax_long_red_tiny", "thorax_red_collapse_absence"}
+        if accepted.sum() == 0 and accepted_source not in absence_sources:
             accepted = state.last_stable_mask.copy()
             accepted_source = "last_stable"
         output[:, :, frame_idx] = accepted
 
         final_stats = classify_mask(accepted, state, gate_config, frame_idx=frame_idx, cotracker_visibility=None)
-        if config.stable_update_admission and accepted_source == "sam2_red_reacquire":
+        mask_quality_score, quality_flags = _quality_score(
+            final_stats,
+            state.seed_area,
+            intentional_absence=accepted_source in absence_sources,
+        )
+        forced_update_sources = {"sam2_red_reacquire", "raw_relocation_rescue", "lost_raw_reacquire"}
+        if config.stable_update_admission and accepted_source in forced_update_sources:
             region_is_allowed = not config.admission_nonthorax_only or region != "thorax"
-            seed_area_is_allowed = (
-                raw_seed_area_ratio != ""
-                and config.admission_reacquire_seed_area_min
-                <= raw_seed_area_ratio
-                <= config.admission_reacquire_seed_area_max
+            if accepted_source == "raw_relocation_rescue":
+                seed_area_min = config.admission_raw_relocation_seed_area_min
+                seed_area_max = config.admission_raw_relocation_seed_area_max
+                temporal_min = config.admission_raw_relocation_temporal_iou_min
+                component_min = config.admission_raw_relocation_component_min
+                admit_label = "admit_raw_relocation"
+                reject_label = "reject_raw_relocation"
+            elif accepted_source == "lost_raw_reacquire":
+                seed_area_min = config.admission_lost_raw_seed_area_min
+                seed_area_max = config.admission_lost_raw_seed_area_max
+                temporal_min = config.admission_lost_raw_temporal_iou_min
+                component_min = config.admission_lost_raw_component_min
+                admit_label = "admit_lost_raw_reacquire"
+                reject_label = "reject_lost_raw_reacquire"
+            else:
+                seed_area_min = config.admission_reacquire_seed_area_min
+                seed_area_max = config.admission_reacquire_seed_area_max
+                temporal_min = config.admission_reacquire_temporal_iou_min
+                component_min = config.admission_component_min
+                admit_label = "admit_red_reacquire"
+                reject_label = "reject_red_reacquire"
+            seed_area_is_allowed = raw_seed_area_ratio != "" and seed_area_min <= raw_seed_area_ratio <= seed_area_max
+            temporal_is_allowed = raw_temporal_iou != "" and raw_temporal_iou >= temporal_min
+            component_ratio = largest_component_ratio(accepted)
+            component_is_allowed = component_ratio >= component_min
+            stable_update_score = float(
+                np.mean(
+                    [
+                        1.0 if region_is_allowed else 0.0,
+                        1.0 if seed_area_is_allowed else 0.0,
+                        1.0 if temporal_is_allowed else 0.0,
+                        min(1.0, float(component_ratio)),
+                    ]
+                )
             )
-            temporal_is_allowed = (
-                raw_temporal_iou != ""
-                and raw_temporal_iou >= config.admission_reacquire_temporal_iou_min
-            )
-            component_is_allowed = largest_component_ratio(accepted) >= config.admission_component_min
             stable_update_admitted = bool(
                 update_stable_stats
                 and accepted.sum() > 0
@@ -366,7 +530,7 @@ def causal_quality_gate(
                 and component_is_allowed
             )
             if stable_update_admitted:
-                stable_update_reason = "admit_red_reacquire"
+                stable_update_reason = admit_label
             else:
                 failed = []
                 if not region_is_allowed:
@@ -377,9 +541,12 @@ def causal_quality_gate(
                     failed.append("temporal")
                 if not component_is_allowed:
                     failed.append("component")
-                stable_update_reason = "reject_red_reacquire:" + "|".join(failed)
+                stable_update_reason = reject_label + ":" + "|".join(failed)
 
-        force_stable_update = accepted_source == "raw_relocation_rescue" or stable_update_admitted
+        force_stable_update = stable_update_admitted or (
+            not config.stable_update_admission
+            and accepted_source in forced_update_sources
+        )
         if update_stable_stats and (final_stats["decision"] != "red" or force_stable_update):
             state.update_stable(accepted, final_stats["center_jump"], rolling_window=gate_config.rolling_window)
             update_stable_stats = True
@@ -393,7 +560,7 @@ def causal_quality_gate(
                 state.previous_mask = (accepted > 0).astype(np.uint8)
             update_stable_stats = False
 
-        if accepted_source in {"thorax_sam2_empty", "thorax_long_red_tiny"}:
+        if accepted_source in absence_sources:
             consecutive_absence_output += 1
         elif accepted.sum() > 0:
             consecutive_absence_output = 0
@@ -411,11 +578,16 @@ def causal_quality_gate(
                 "raw_prev_area_ratio": raw_prev_area_ratio,
                 "raw_seed_area_ratio": raw_seed_area_ratio,
                 "raw_prev_center_jump": raw_prev_center_jump,
+                "raw_seed_center_jump": raw_seed_center_jump,
                 "red_reacquire_eligible": red_reacquire_eligible,
                 "raw_relocation_eligible": raw_relocation_eligible,
                 "stable_update_admitted": stable_update_admitted,
                 "stable_update_reason": stable_update_reason,
+                "stable_update_score": stable_update_score,
+                "mask_quality_score": mask_quality_score,
+                "quality_flags": quality_flags,
                 "consecutive_sam2_empty_red": consecutive_sam2_empty_red,
+                "consecutive_red_collapse_absence": consecutive_red_collapse_absence,
                 "consecutive_absence_output": consecutive_absence_output,
                 "target_absence_eligible": target_absence_eligible,
                 "reentry_eligible": reentry_eligible,
@@ -430,21 +602,6 @@ def causal_quality_gate(
     return output.astype(np.uint8), motion_debug.astype(np.uint8), debug_rows
 
 
-def _first_mask_from_target(target: np.ndarray, frame_shape: tuple[int, int]) -> np.ndarray:
-    if target.ndim == 2:
-        first_mask = target
-    elif target.ndim == 3 and target.shape[:2] == frame_shape:
-        first_mask = target[:, :, 0]
-    elif target.ndim == 3 and target.shape[0] == 1 and target.shape[1:] == frame_shape:
-        first_mask = target[0, :, :]
-    else:
-        squeezed = np.squeeze(target)
-        if squeezed.shape != frame_shape:
-            raise ValueError(f"Cannot map target shape {target.shape} to frame shape {frame_shape}")
-        first_mask = squeezed
-    return (first_mask > 0).astype(np.uint8)
-
-
 def run_causal_zerotune(
     frames: np.ndarray,
     target: np.ndarray,
@@ -455,7 +612,7 @@ def run_causal_zerotune(
     frame_image=None,
 ) -> tuple[np.ndarray, dict]:
     _ = frame_rate, magnetic_field_strength
-    first_mask = _first_mask_from_target(target, frames.shape[:2])
+    first_mask = _first_mask_from_target(target, frame_shape=frames.shape[:2])
     start = time.perf_counter()
     sam2_masks = run_sam2_causal(
         frames=frames,
@@ -468,6 +625,9 @@ def run_causal_zerotune(
         image_size=config.image_size,
         bbox_padding=config.bbox_padding,
         vos_optimized=config.vos_optimized,
+        preprocessing_mode=config.preprocessing_mode,
+        preprocessing_percentile_low=config.preprocessing_percentile_low,
+        preprocessing_percentile_high=config.preprocessing_percentile_high,
     )
     pred, motion_masks, debug_rows = causal_quality_gate(
         frames, sam2_masks, first_mask, config, scanned_region=scanned_region
@@ -490,5 +650,7 @@ def run_causal_zerotune(
         "device": config.device,
         "motion_method": config.motion_method,
         "checkpoint": os.fspath(config.checkpoint),
+        "preprocessing_mode": config.preprocessing_mode,
+        "preprocessing_percentile_low": config.preprocessing_percentile_low,
+        "preprocessing_percentile_high": config.preprocessing_percentile_high,
     }
-

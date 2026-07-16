@@ -63,6 +63,9 @@ def run_sam2_causal(
     image_size: int = 512,
     bbox_padding: int = 0,
     vos_optimized: bool = False,
+    preprocessing_mode: str = "trackrad_percentile",
+    preprocessing_percentile_low: float = 0.5,
+    preprocessing_percentile_high: float = 99.5,
 ) -> np.ndarray:
     if str(sam2_root) not in sys.path:
         sys.path.insert(0, str(sam2_root))
@@ -70,7 +73,13 @@ def run_sam2_causal(
     from sam2.build_sam import build_sam2_video_predictor
 
     frame_dir = work_dir / "frames"
-    write_video_frames(frames, frame_dir)
+    write_video_frames(
+        frames,
+        frame_dir,
+        preprocessing_mode=preprocessing_mode,
+        percentile_low=preprocessing_percentile_low,
+        percentile_high=preprocessing_percentile_high,
+    )
 
     predictor = build_sam2_video_predictor(
         config,
@@ -102,4 +111,3 @@ def run_sam2_causal(
         }
         output[:, :, frame_idx] = combine_objects(per_obj_output, height, width)
     return output
-
