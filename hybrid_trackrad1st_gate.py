@@ -180,16 +180,30 @@ def _mask_center_gap(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.linalg.norm(a_center - b_center))
 
 
-def _reject_zerotune_fallback(raw: np.ndarray, fallback: np.ndarray, region: str, args) -> bool:
-    if not args.thorax_reject_low_agreement_zerotune_fallback:
-        return False
-    if str(region).lower() != "thorax":
-        return False
+def _reject_zerotune_fallback(
+    raw: np.ndarray,
+    fallback: np.ndarray,
+    region: str,
+    continuous_red_count: int,
+    args,
+) -> bool:
     if int(raw.sum()) == 0 or int(fallback.sum()) == 0:
         return False
+    region = str(region).lower()
+    if region == "thorax":
+        if not args.thorax_reject_low_agreement_zerotune_fallback:
+            return False
+        return (
+            iou(raw, fallback) <= args.fallback_reject_agreement_iou_max
+            and _mask_center_gap(raw, fallback) >= args.fallback_reject_center_gap_min
+        )
+    if not args.nonthorax_reject_short_red_zerotune_fallback:
+        return False
+    if continuous_red_count > args.nonthorax_fallback_reject_max_continuous_red:
+        return False
     return (
-        iou(raw, fallback) <= args.fallback_reject_agreement_iou_max
-        and _mask_center_gap(raw, fallback) >= args.fallback_reject_center_gap_min
+        iou(raw, fallback) <= args.nonthorax_fallback_reject_agreement_iou_max
+        and _mask_center_gap(raw, fallback) >= args.nonthorax_fallback_reject_center_gap_min
     )
 
 def _hybrid_gate_case(
@@ -291,7 +305,7 @@ def _hybrid_gate_case(
             if region == "thorax" and int(raw.sum()) > 0 and int(fallback.sum()) == 0:
                 accepted_source = "zerotune_empty_absence"
                 thorax_empty_absence = True
-            elif _reject_zerotune_fallback(raw, fallback, region, args):
+            elif _reject_zerotune_fallback(raw, fallback, region, state.continuous_red_count + 1, args):
                 accepted = raw
                 accepted_source = "trackrad1st_red_fallback_rejected"
                 update_stable = False
@@ -574,6 +588,10 @@ def main() -> None:
     parser.add_argument("--thorax-reject-low-agreement-zerotune-fallback", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--fallback-reject-agreement-iou-max", type=float, default=0.25)
     parser.add_argument("--fallback-reject-center-gap-min", type=float, default=8.0)
+    parser.add_argument("--nonthorax-reject-short-red-zerotune-fallback", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--nonthorax-fallback-reject-max-continuous-red", type=int, default=3)
+    parser.add_argument("--nonthorax-fallback-reject-agreement-iou-max", type=float, default=0.10)
+    parser.add_argument("--nonthorax-fallback-reject-center-gap-min", type=float, default=16.0)
     args = parser.parse_args()
 
     planned = _selected_cases(args)
