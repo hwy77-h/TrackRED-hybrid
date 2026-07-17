@@ -69,6 +69,14 @@ def _quality_score(stats: dict, seed_area: int, intentional_absence: bool = Fals
     return float(max(0.0, min(1.0, score))), "|".join(flags) if flags else "ok"
 
 
+def _mask_center_gap(a: np.ndarray, b: np.ndarray) -> float:
+    a_center = mask_center(a)
+    b_center = mask_center(b)
+    if a_center is None or b_center is None:
+        return float("inf")
+    return float(np.linalg.norm(a_center - b_center))
+
+
 @dataclass
 class PipelineConfig:
     sam2_root: Path
@@ -134,6 +142,11 @@ class PipelineConfig:
     raw_relocation_component_min: float = 0.95
     raw_relocation_thorax_min_red: int = 999
     raw_relocation_thorax_area_min: float = 0.80
+    nonthorax_short_red_raw_override: bool = True
+    nonthorax_raw_override_max_continuous_red: int = 3
+    nonthorax_raw_override_agreement_iou_max: float = 0.10
+    nonthorax_raw_override_center_gap_min: float = 16.0
+    nonthorax_raw_override_component_min: float = 0.95
     lost_raw_reacquire: bool = True
     lost_raw_reacquire_min_red: int = 2
     lost_raw_reacquire_seed_area_min: float = 0.70
@@ -187,6 +200,7 @@ def _write_debug_csv(path: Path, rows: list[dict]) -> None:
         "raw_seed_center_jump",
         "red_reacquire_eligible",
         "raw_relocation_eligible",
+        "nonthorax_raw_override_eligible",
         "stable_update_admitted",
         "stable_update_reason",
         "stable_update_score",
@@ -291,6 +305,7 @@ def causal_quality_gate(
         raw_temporal_iou = ""
         red_reacquire_eligible = False
         raw_relocation_eligible = False
+        nonthorax_raw_override_eligible = False
         stable_update_admitted = False
         stable_update_reason = ""
         stable_update_score = ""
@@ -469,6 +484,20 @@ def causal_quality_gate(
                 if state.continuous_red_count >= config.max_continuous_red and config.lost_mode == "hold":
                     accepted = state.last_stable_mask.copy()
                     accepted_source = "lost_mode_last_stable"
+                if (
+                    config.nonthorax_short_red_raw_override
+                    and region != "thorax"
+                    and state.continuous_red_count + 1 <= config.nonthorax_raw_override_max_continuous_red
+                    and int(sam2_mask.sum()) > 0
+                    and int(accepted.sum()) > 0
+                    and iou(sam2_mask, accepted) <= config.nonthorax_raw_override_agreement_iou_max
+                    and _mask_center_gap(sam2_mask, accepted) >= config.nonthorax_raw_override_center_gap_min
+                    and largest_component_ratio(sam2_mask) >= config.nonthorax_raw_override_component_min
+                ):
+                    accepted = sam2_mask
+                    accepted_source = "nonthorax_short_red_raw_override"
+                    update_stable_stats = False
+                    nonthorax_raw_override_eligible = True
 
         accepted = clean_mask(accepted, min_component_area=config.min_component_area)
         absence_sources = {"thorax_sam2_empty", "thorax_long_red_tiny", "thorax_red_collapse_absence"}
@@ -581,6 +610,7 @@ def causal_quality_gate(
                 "raw_seed_center_jump": raw_seed_center_jump,
                 "red_reacquire_eligible": red_reacquire_eligible,
                 "raw_relocation_eligible": raw_relocation_eligible,
+                "nonthorax_raw_override_eligible": nonthorax_raw_override_eligible,
                 "stable_update_admitted": stable_update_admitted,
                 "stable_update_reason": stable_update_reason,
                 "stable_update_score": stable_update_score,

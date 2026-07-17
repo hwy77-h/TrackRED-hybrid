@@ -223,6 +223,7 @@ class DriftGateTests(unittest.TestCase):
             motion_method="none",
             raw_relocation_rescue=True,
             raw_relocation_thorax_min_red=999,
+            nonthorax_short_red_raw_override=False,
         )
 
         pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="abdomen")
@@ -231,6 +232,31 @@ class DriftGateTests(unittest.TestCase):
         self.assertEqual(rows[2]["accepted_source"], "raw_relocation_rescue")
         self.assertTrue(rows[2]["raw_relocation_eligible"])
         self.assertEqual(int(pred[:, :, 2].sum()), int(relocated.sum()))
+
+    def test_nonthorax_short_red_raw_override_rejects_disagreeing_fallback(self):
+        first = square(20, 20, size=20)
+        shifted = square(38, 20, size=20)
+        frames = np.zeros((64, 64, 2), dtype=np.float32)
+        sam2_masks = np.stack([first, shifted], axis=2)
+        cfg = PipelineConfig(
+            sam2_root=Path("."),
+            checkpoint=Path("checkpoint.pt"),
+            motion_method="none",
+            red_sam2_reacquire=False,
+            raw_relocation_rescue=False,
+            lost_raw_reacquire=False,
+            nonthorax_short_red_raw_override=True,
+            nonthorax_raw_override_max_continuous_red=3,
+            nonthorax_raw_override_agreement_iou_max=0.10,
+            nonthorax_raw_override_center_gap_min=16.0,
+        )
+
+        pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="abdomen")
+
+        self.assertEqual(rows[1]["decision"], "red")
+        self.assertEqual(rows[1]["accepted_source"], "nonthorax_short_red_raw_override")
+        self.assertTrue(rows[1]["nonthorax_raw_override_eligible"])
+        self.assertEqual(int(pred[:, :, 1].sum()), int(shifted.sum()))
 
     def test_raw_relocation_rescue_is_disabled_for_thorax_by_default(self):
         first = square(20, 20, size=20)
