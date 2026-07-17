@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import os
 from pathlib import Path
@@ -155,6 +155,14 @@ def run_algorithm(
             os.environ.get("ZEROTUNE_ADMISSION_LOST_RAW_TEMPORAL_IOU_MIN", "0.10")
         ),
         admission_lost_raw_component_min=float(os.environ.get("ZEROTUNE_ADMISSION_LOST_RAW_COMPONENT_MIN", "0.95")),
+        conservative_correction=os.environ.get("ZEROTUNE_CONSERVATIVE_CORRECTION", "1") == "1",
+        catastrophic_area_min=float(os.environ.get("ZEROTUNE_CATASTROPHIC_AREA_MIN", "0.20")),
+        catastrophic_iou_max=float(os.environ.get("ZEROTUNE_CATASTROPHIC_IOU_MAX", "0.05")),
+        catastrophic_area_max=float(os.environ.get("ZEROTUNE_CATASTROPHIC_AREA_MAX", "3.00")),
+        catastrophic_component_max=float(os.environ.get("ZEROTUNE_CATASTROPHIC_COMPONENT_MAX", "0.65")),
+        catastrophic_center_min=float(os.environ.get("ZEROTUNE_CATASTROPHIC_CENTER_MIN", "50.0")),
+        catastrophic_consecutive_frames=int(os.environ.get("ZEROTUNE_CATASTROPHIC_CONSECUTIVE_FRAMES", "2")),
+        conservative_thorax_empty_frames=int(os.environ.get("ZEROTUNE_CONSERVATIVE_THORAX_EMPTY_FRAMES", "3")),
     )
     try:
         prediction, _ = run_causal_zerotune(
@@ -174,3 +182,4 @@ def run_algorithm(
                 torch.cuda.empty_cache()
         except Exception:
             pass
+

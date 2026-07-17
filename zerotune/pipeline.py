@@ -169,7 +169,14 @@ class PipelineConfig:
     admission_lost_raw_seed_area_max: float = 1.50
     admission_lost_raw_temporal_iou_min: float = 0.10
     admission_lost_raw_component_min: float = 0.95
-
+    conservative_correction: bool = True
+    catastrophic_area_min: float = 0.20
+    catastrophic_iou_max: float = 0.05
+    catastrophic_area_max: float = 3.00
+    catastrophic_component_max: float = 0.65
+    catastrophic_center_min: float = 50.0
+    catastrophic_consecutive_frames: int = 2
+    conservative_thorax_empty_frames: int = 3
 
 def _write_debug_csv(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -206,6 +213,11 @@ def _write_debug_csv(path: Path, rows: list[dict]) -> None:
         "stable_update_score",
         "mask_quality_score",
         "quality_flags",
+        "reliability_score",
+        "reliability_flags",
+        "catastrophic_failure",
+        "correction_applied",
+        "correction_reason",
         "consecutive_sam2_empty_red",
         "consecutive_red_collapse_absence",
         "consecutive_absence_output",
@@ -252,6 +264,8 @@ def causal_quality_gate(
     consecutive_sam2_empty_red = 0
     consecutive_red_collapse_absence = 0
     consecutive_absence_output = 0
+    consecutive_catastrophic_area_drop = 0
+    consecutive_catastrophic_center_jump = 0
 
     first_clean = clean_mask(first_mask, min_component_area=config.min_component_area)
     if first_clean.sum() == 0:
@@ -280,6 +294,11 @@ def causal_quality_gate(
             "cotracker_visibility": "",
             "mask_quality_score": 1.0,
             "quality_flags": "seed",
+            "reliability_score": 1.0,
+            "reliability_flags": "seed",
+            "catastrophic_failure": False,
+            "correction_applied": False,
+            "correction_reason": "seed",
             "consecutive_sam2_empty_red": 0,
             "consecutive_red_collapse_absence": 0,
             "consecutive_absence_output": 0,
@@ -314,10 +333,16 @@ def causal_quality_gate(
         accepted_source = "sam2"
         accepted = sam2_mask
         update_stable_stats = decision == "green"
+        reliability_score, reliability_flags = _quality_score(stats, state.seed_area)
+        catastrophic_failure = False
+        correction_applied = False
+        correction_reason = ""
 
         if decision == "green":
             consecutive_sam2_empty_red = 0
             consecutive_red_collapse_absence = 0
+            consecutive_catastrophic_area_drop = 0
+            consecutive_catastrophic_center_jump = 0
         elif decision == "yellow":
             # CoTracker prompt correction hook. The v1 implementation does not
             # require CoTracker weights, so it records the re-prompt opportunity
@@ -326,6 +351,8 @@ def causal_quality_gate(
             update_stable_stats = False
             consecutive_sam2_empty_red = 0
             consecutive_red_collapse_absence = 0
+            consecutive_catastrophic_area_drop = 0
+            consecutive_catastrophic_center_jump = 0
         elif decision == "red":
             previous_area = int((state.previous_mask > 0).sum())
             previous_center = mask_center(state.previous_mask)
@@ -366,6 +393,39 @@ def causal_quality_gate(
                 consecutive_red_collapse_absence += 1
             else:
                 consecutive_red_collapse_absence = 0
+            red_area_ratio = float(stats.get("area_ratio", 0.0) or 0.0)
+            red_center_jump = float(stats.get("center_jump", float("inf")) or float("inf"))
+            red_component_ratio = largest_component_ratio(sam2_mask)
+            area_drop_evidence = (
+                red_area_ratio < config.catastrophic_area_min
+                and raw_prev_iou < config.catastrophic_iou_max
+                and not (region == "thorax" and sam2_empty_or_tiny)
+            )
+            center_jump_evidence = (
+                red_center_jump > max(config.catastrophic_center_min, float(np.sqrt(max(1, state.seed_area))))
+                and raw_prev_iou < config.catastrophic_iou_max
+                and not (region == "thorax" and sam2_empty_or_tiny)
+            )
+            if area_drop_evidence:
+                consecutive_catastrophic_area_drop += 1
+            else:
+                consecutive_catastrophic_area_drop = 0
+            if center_jump_evidence:
+                consecutive_catastrophic_center_jump += 1
+            else:
+                consecutive_catastrophic_center_jump = 0
+            area_growth_evidence = red_area_ratio > config.catastrophic_area_max and red_component_ratio < config.catastrophic_component_max
+            thorax_empty_evidence = (
+                region == "thorax"
+                and consecutive_sam2_empty_red >= config.conservative_thorax_empty_frames
+            )
+            catastrophic_failure = bool(
+                (consecutive_catastrophic_area_drop >= config.catastrophic_consecutive_frames)
+                or area_growth_evidence
+                or (consecutive_catastrophic_center_jump >= config.catastrophic_consecutive_frames)
+                or thorax_empty_evidence
+            )
+
             red_reacquire_eligible = (
                 config.red_sam2_reacquire
                 and not sam2_empty_or_tiny
@@ -499,6 +559,21 @@ def causal_quality_gate(
                     update_stable_stats = False
                     nonthorax_raw_override_eligible = True
 
+        if config.conservative_correction and decision == "red" and not catastrophic_failure:
+            if int(sam2_mask.sum()) < config.min_component_area and region != "thorax":
+                accepted = state.last_stable_mask.copy()
+                accepted_source = "conservative_red_last_stable"
+            else:
+                accepted = sam2_mask
+                accepted_source = "conservative_red_raw"
+            update_stable_stats = False
+            target_absence_eligible = False
+            reentry_eligible = False
+            red_reacquire_eligible = False
+            raw_relocation_eligible = False
+            nonthorax_raw_override_eligible = False
+            correction_reason = "non_catastrophic_freeze_history"
+
         accepted = clean_mask(accepted, min_component_area=config.min_component_area)
         absence_sources = {"thorax_sam2_empty", "thorax_long_red_tiny", "thorax_red_collapse_absence"}
         if accepted.sum() == 0 and accepted_source not in absence_sources:
@@ -589,6 +664,24 @@ def causal_quality_gate(
                 state.previous_mask = (accepted > 0).astype(np.uint8)
             update_stable_stats = False
 
+        if decision == "red":
+            correction_sources = {
+                "sam2_red_reacquire",
+                "raw_relocation_rescue",
+                "thorax_reentry_sam2",
+                "thorax_sam2_empty",
+                "thorax_red_collapse_absence",
+                "thorax_long_red_tiny",
+                "lost_raw_reacquire",
+                "motion_fallback",
+                "last_stable",
+                "lost_mode_last_stable",
+                "nonthorax_short_red_raw_override",
+            }
+            correction_applied = bool(catastrophic_failure and accepted_source in correction_sources)
+            if not correction_reason:
+                correction_reason = accepted_source if correction_applied else "none"
+
         if accepted_source in absence_sources:
             consecutive_absence_output += 1
         elif accepted.sum() > 0:
@@ -616,6 +709,11 @@ def causal_quality_gate(
                 "stable_update_score": stable_update_score,
                 "mask_quality_score": mask_quality_score,
                 "quality_flags": quality_flags,
+                "reliability_score": reliability_score,
+                "reliability_flags": reliability_flags,
+                "catastrophic_failure": catastrophic_failure,
+                "correction_applied": correction_applied,
+                "correction_reason": correction_reason,
                 "consecutive_sam2_empty_red": consecutive_sam2_empty_red,
                 "consecutive_red_collapse_absence": consecutive_red_collapse_absence,
                 "consecutive_absence_output": consecutive_absence_output,
@@ -684,3 +782,7 @@ def run_causal_zerotune(
         "preprocessing_percentile_low": config.preprocessing_percentile_low,
         "preprocessing_percentile_high": config.preprocessing_percentile_high,
     }
+
+
+
+

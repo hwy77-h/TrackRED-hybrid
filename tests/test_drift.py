@@ -78,6 +78,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             red_sam2_reacquire=True,
             red_reacquire_prev_iou_min=0.65,
         )
@@ -97,6 +98,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             red_sam2_reacquire=False,
         )
 
@@ -115,6 +117,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             thorax_empty_on_sam2_empty=True,
         )
 
@@ -133,6 +136,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             thorax_empty_on_sam2_empty=True,
         )
 
@@ -152,6 +156,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             thorax_empty_on_sam2_empty=True,
             thorax_reentry_after_absence=True,
             reentry_seed_area_min=0.80,
@@ -164,6 +169,106 @@ class DriftGateTests(unittest.TestCase):
         self.assertEqual(rows[2]["accepted_source"], "thorax_reentry_sam2")
         self.assertEqual(int(pred[:, :, 2].sum()), int(returned.sum()))
 
+    def test_conservative_red_outputs_raw_without_history_update(self):
+        first = square(20, 20, size=20)
+        shifted = square(38, 20, size=20)
+        frames = np.zeros((64, 64, 2), dtype=np.float32)
+        sam2_masks = np.stack([first, shifted], axis=2)
+        cfg = PipelineConfig(
+            sam2_root=Path("."),
+            checkpoint=Path("checkpoint.pt"),
+            motion_method="none",
+            conservative_correction=True,
+            red_sam2_reacquire=False,
+            raw_relocation_rescue=False,
+            lost_raw_reacquire=False,
+        )
+
+        pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="abdomen")
+
+        self.assertEqual(rows[1]["decision"], "red")
+        self.assertEqual(rows[1]["accepted_source"], "conservative_red_raw")
+        self.assertFalse(rows[1]["catastrophic_failure"])
+        self.assertFalse(rows[1]["correction_applied"])
+        self.assertFalse(rows[1]["update_stable_stats"])
+        self.assertEqual(int(pred[:, :, 1].sum()), int(shifted.sum()))
+
+    def test_conservative_catastrophic_area_drop_allows_fallback_after_two_frames(self):
+        first = square(20, 20, size=20)
+        tiny1 = square(22, 22, size=6)
+        tiny2 = square(48, 48, size=6)
+        frames = np.zeros((64, 64, 3), dtype=np.float32)
+        sam2_masks = np.stack([first, tiny1, tiny2], axis=2)
+        cfg = PipelineConfig(
+            sam2_root=Path("."),
+            checkpoint=Path("checkpoint.pt"),
+            motion_method="none",
+            conservative_correction=True,
+            red_sam2_reacquire=False,
+            raw_relocation_rescue=False,
+            lost_raw_reacquire=False,
+            catastrophic_area_min=0.20,
+            catastrophic_iou_max=0.20,
+            catastrophic_consecutive_frames=2,
+        )
+
+        pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="abdomen")
+
+        self.assertEqual(rows[1]["accepted_source"], "conservative_red_raw")
+        self.assertFalse(rows[1]["catastrophic_failure"])
+        self.assertTrue(rows[2]["catastrophic_failure"])
+        self.assertTrue(rows[2]["correction_applied"])
+        self.assertIn(rows[2]["accepted_source"], {"last_stable", "motion_fallback"})
+        self.assertEqual(int(pred[:, :, 2].sum()), int(first.sum()))
+
+    def test_conservative_single_center_jump_does_not_fallback(self):
+        first = square(4, 4, size=12)
+        shifted = square(48, 48, size=12)
+        frames = np.zeros((64, 64, 2), dtype=np.float32)
+        sam2_masks = np.stack([first, shifted], axis=2)
+        cfg = PipelineConfig(
+            sam2_root=Path("."),
+            checkpoint=Path("checkpoint.pt"),
+            motion_method="none",
+            conservative_correction=True,
+            red_sam2_reacquire=False,
+            raw_relocation_rescue=False,
+            lost_raw_reacquire=False,
+            catastrophic_center_min=20.0,
+            catastrophic_iou_max=0.05,
+            catastrophic_consecutive_frames=2,
+        )
+
+        pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="abdomen")
+
+        self.assertEqual(rows[1]["decision"], "red")
+        self.assertEqual(rows[1]["accepted_source"], "conservative_red_raw")
+        self.assertFalse(rows[1]["catastrophic_failure"])
+        self.assertFalse(rows[1]["correction_applied"])
+        self.assertEqual(int(pred[:, :, 1].sum()), int(shifted.sum()))
+
+    def test_conservative_thorax_empty_requires_three_frames(self):
+        first = square(20, 20, size=20)
+        empty = np.zeros_like(first)
+        frames = np.zeros((64, 64, 4), dtype=np.float32)
+        sam2_masks = np.stack([first, empty, empty, empty], axis=2)
+        cfg = PipelineConfig(
+            sam2_root=Path("."),
+            checkpoint=Path("checkpoint.pt"),
+            motion_method="none",
+            conservative_correction=True,
+            thorax_empty_on_sam2_empty=True,
+            empty_consecutive_frames=1,
+            conservative_thorax_empty_frames=3,
+        )
+
+        pred, _, rows = causal_quality_gate(frames, sam2_masks, first, cfg, scanned_region="thorax")
+
+        self.assertEqual(rows[1]["accepted_source"], "last_stable")
+        self.assertEqual(rows[2]["accepted_source"], "last_stable")
+        self.assertTrue(rows[3]["catastrophic_failure"])
+        self.assertEqual(rows[3]["accepted_source"], "thorax_sam2_empty")
+        self.assertEqual(int(pred[:, :, 3].sum()), 0)
     def test_run_causal_zerotune_accepts_2d_target(self):
         import zerotune.pipeline as pipeline
         from zerotune.pipeline import PipelineConfig, run_causal_zerotune
@@ -221,6 +326,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             raw_relocation_rescue=True,
             raw_relocation_thorax_min_red=999,
             nonthorax_short_red_raw_override=False,
@@ -242,6 +348,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             red_sam2_reacquire=False,
             raw_relocation_rescue=False,
             lost_raw_reacquire=False,
@@ -268,6 +375,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             raw_relocation_rescue=True,
             raw_relocation_thorax_min_red=999,
         )
@@ -287,6 +395,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             red_sam2_reacquire=True,
             red_reacquire_prev_iou_min=0.50,
             red_reacquire_center_max=20.0,
@@ -313,6 +422,7 @@ class DriftGateTests(unittest.TestCase):
             sam2_root=Path("."),
             checkpoint=Path("checkpoint.pt"),
             motion_method="none",
+            conservative_correction=False,
             red_sam2_reacquire=True,
             red_reacquire_prev_iou_min=0.50,
             red_reacquire_center_max=20.0,
@@ -333,5 +443,9 @@ class DriftGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+
 
 
