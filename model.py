@@ -106,7 +106,7 @@ def run_algorithm(
         raw_relocation_component_min=float(os.environ.get("ZEROTUNE_RAW_RELOCATION_COMPONENT_MIN", "0.95")),
         raw_relocation_thorax_min_red=int(os.environ.get("ZEROTUNE_RAW_RELOCATION_THORAX_MIN_RED", "999")),
         raw_relocation_thorax_area_min=float(os.environ.get("ZEROTUNE_RAW_RELOCATION_THORAX_AREA_MIN", "0.80")),
-        nonthorax_short_red_raw_override=os.environ.get("ZEROTUNE_NONTHORAX_SHORT_RED_RAW_OVERRIDE", "1") == "1",
+        nonthorax_short_red_raw_override=os.environ.get("ZEROTUNE_NONTHORAX_SHORT_RED_RAW_OVERRIDE", "0") == "1",
         nonthorax_raw_override_max_continuous_red=int(
             os.environ.get("ZEROTUNE_NONTHORAX_RAW_OVERRIDE_MAX_CONTINUOUS_RED", "3")
         ),

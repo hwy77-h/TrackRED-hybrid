@@ -142,7 +142,7 @@ class PipelineConfig:
     raw_relocation_component_min: float = 0.95
     raw_relocation_thorax_min_red: int = 999
     raw_relocation_thorax_area_min: float = 0.80
-    nonthorax_short_red_raw_override: bool = True
+    nonthorax_short_red_raw_override: bool = False
     nonthorax_raw_override_max_continuous_red: int = 3
     nonthorax_raw_override_agreement_iou_max: float = 0.10
     nonthorax_raw_override_center_gap_min: float = 16.0
