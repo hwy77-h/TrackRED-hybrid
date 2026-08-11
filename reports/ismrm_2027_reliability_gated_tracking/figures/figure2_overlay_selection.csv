@@ -1,0 +1,4 @@
+split,case,role,center_frame,frame_t-2,raw_dice_t-2,hybrid_dice_t-2,frame_t,raw_dice_t,hybrid_dice_t,frame_t+2,raw_dice_t+2,hybrid_dice_t+2
+training,A_013,thorax absence: raw hallucination suppressed,90,88,0.000000,0.000000,90,0.000000,1.000000,92,0.000000,1.000000
+testing,A_018,early absence/recovery sequence,6,4,0.474916,0.474916,6,0.000000,1.000000,8,0.000000,1.000000
+testing,C_017,fallback boundary over time,18,16,0.864078,0.665722,18,0.878244,0.596546,20,0.885630,0.885630

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1050" viewBox="0 0 1800 1050">
+<defs>
+  <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+    <path d="M0,0 L0,6 L9,3 z" fill="#6b7280"/>
+  </marker>
+</defs>
+<rect width="1800" height="1050" fill="#ffffff"/>
+<text x="90" y="80" font-family="Arial, sans-serif" font-size="42" font-weight="600" fill="#1f2933">Reliability-gated online MR-linac target tracking</text>
+<text x="90" y="120" font-family="Arial, sans-serif" font-size="25" fill="#5f6b7a">Causal monitor controls memory admission and limits correction to high-confidence failures</text>
+<rect x="90" y="160" width="270" height="125" rx="18" fill="#e8f2ff" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="225.0" y="214">MR-linac</tspan>
+<tspan x="225.0" y="248">image sequence</tspan></text>
+<rect x="90" y="360" width="270" height="125" rx="18" fill="#e8f2ff" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="225.0" y="414">First-frame</tspan>
+<tspan x="225.0" y="448">target mask</tspan></text>
+<rect x="500" y="225" width="320" height="195" rx="18" fill="#eaf8ef" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="660.0" y="298">Fine-tuned</tspan>
+<tspan x="660.0" y="332">SAM2 / MedSAM2</tspan>
+<tspan x="660.0" y="366">tracker</tspan></text>
+<rect x="940" y="255" width="255" height="135" rx="18" fill="#eaf8ef" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1067.5" y="314">Raw tracker</tspan>
+<tspan x="1067.5" y="348">mask</tspan></text>
+<rect x="1320" y="220" width="345" height="205" rx="18" fill="#fff2d8" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1492.5" y="314">Causal reliability</tspan>
+<tspan x="1492.5" y="348">monitor</tspan></text>
+<rect x="1320" y="545" width="225" height="115" rx="18" fill="#dff5e7" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1432.5" y="594">Green</tspan>
+<tspan x="1432.5" y="628">output + write memory</tspan></text>
+<rect x="1040" y="545" width="225" height="115" rx="18" fill="#fff4cc" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1152.5" y="594">Yellow</tspan>
+<tspan x="1152.5" y="628">output + selective memory</tspan></text>
+<rect x="760" y="545" width="225" height="115" rx="18" fill="#ffe5e5" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="872.5" y="594">Red</tspan>
+<tspan x="872.5" y="628">output raw by default</tspan></text>
+<rect x="760" y="765" width="225" height="130" rx="18" fill="#ffe5e5" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="872.5" y="822">Catastrophic</tspan>
+<tspan x="872.5" y="856">failure?</tspan></text>
+<rect x="1040" y="765" width="225" height="130" rx="18" fill="#e9f7f7" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1152.5" y="805">No</tspan>
+<tspan x="1152.5" y="839">freeze / avoid</tspan>
+<tspan x="1152.5" y="873">stable-history update</tspan></text>
+<rect x="1320" y="765" width="225" height="130" rx="18" fill="#ffe5e5" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1432.5" y="805">Yes</tspan>
+<tspan x="1432.5" y="839">correction /</tspan>
+<tspan x="1432.5" y="873">absence handling</tspan></text>
+<rect x="1545" y="605" width="180" height="185" rx="18" fill="#edf0ff" stroke="#3d4a5c" stroke-width="3"/>
+<text text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="600" fill="#1f2933"><tspan x="1635.0" y="690">Final online</tspan>
+<tspan x="1635.0" y="724">target mask</tspan></text>
+<line x1="360" y1="223" x2="500" y2="295" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="360" y1="423" x2="500" y2="350" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="820" y1="322" x2="940" y2="322" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="1195" y1="322" x2="1320" y2="322" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="1490" y1="425" x2="1435" y2="545" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/><text x="1462.5" y="467.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#5f6b7a">reliable</text>
+<line x1="1320" y1="425" x2="1155" y2="545" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/><text x="1237.5" y="467.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#5f6b7a">uncertain</text>
+<line x1="1320" y1="425" x2="875" y2="545" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/><text x="1097.5" y="467.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#5f6b7a">high risk</text>
+<line x1="875" y1="660" x2="875" y2="765" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="985" y1="830" x2="1040" y2="830" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/><text x="1012.5" y="812.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#5f6b7a">no</text>
+<line x1="985" y1="830" x2="1320" y2="830" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/><text x="1152.5" y="812.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#5f6b7a">yes</text>
+<line x1="1545" y1="603" x2="1600" y2="640" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="1265" y1="602" x2="1545" y2="680" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="1265" y1="830" x2="1545" y2="735" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+<line x1="1545" y1="830" x2="1600" y2="790" stroke="#6b7280" stroke-width="5" marker-end="url(#arrow)"/>
+</svg>

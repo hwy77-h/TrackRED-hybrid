@@ -265,3 +265,12 @@ Grand Challenge upload workflow:
 
 The Dockerfile installs SAM2 during image build, uses `configs/sam2.1/sam2.1_hiera_t.yaml`, and reads the checkpoint from `/opt/ml/model/model.pt`; do not commit model weights or local `.mha` outputs to GitHub.
 
+
+## MedSAM2 external-data generalization
+
+The repository now includes a patient-isolated CAMUS/RVENet evaluation pipeline, an anatomy-independent drift gate, causal recovery selection, and a MedSAM2 adapter that controls whether each predicted frame is written to model memory.
+
+Start with the Chinese guide: [reports/medsam2_external_evaluation_guide.md](reports/medsam2_external_evaluation_guide.md).
+
+The command entry point is medsam2_external_eval.py with prepare, infer, calibrate, evaluate, and report subcommands. External-data performance is intentionally not claimed until the datasets and pinned MedSAM2 weights have actually been run.
+

@@ -48,3 +48,10 @@ reports/full_docx_render/
 *.bak
 Thumbs.db
 .DS_Store
+
+# Large local visualization/export artifacts
+reports/visual_overlays/
+reports/visual_overlays_gated_lv_ring/
+reports/visual_overlays_pilot10_gated_lv_ring/
+reports/visual_3d/
+mentor_submission_*.zip

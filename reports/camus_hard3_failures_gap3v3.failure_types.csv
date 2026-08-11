@@ -1,0 +1,8 @@
+failure_type,count
+medsam2_degraded_by_gate_or_memory,81
+assistant_disagreement_case,64
+myocardium_topology_sensitive,61
+relocation_false_positive,5
+selector_false_positive,5
+over_relocation_low_primary_iou,1
+severe_harm,1

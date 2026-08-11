@@ -1,0 +1,14 @@
+{
+  "seed": 20260721,
+  "cases_by_split": {
+    "train": 6,
+    "test": 6,
+    "val": 6
+  },
+  "patients_by_split": {
+    "train": 1,
+    "test": 1,
+    "val": 1
+  },
+  "manifest_sha256": "9bc194409ed177ec69ad983b4798a19746fb5fabc24ccc17bf82217c82101ac1"
+}

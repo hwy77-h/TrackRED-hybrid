@@ -1,0 +1,4 @@
+dataset,method_a,method_b,n_patients,mean_delta_b_minus_a,p_value,holm_adjusted_p
+camus,medsam2,medsam2_hybrid_frozen,10,0.0,1.0,1.0
+camus,medsam2,sam2,10,-0.04320920569058191,0.001953125,0.005859375
+camus,medsam2_hybrid_frozen,sam2,10,-0.04320920569058191,0.001953125,0.005859375
